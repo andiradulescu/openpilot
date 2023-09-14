@@ -203,8 +203,9 @@ void WifiManager::deactivateConnectionBySsid(const QString &ssid) {
   }
 }
 
-void WifiManager::deactivateConnection(const QDBusObjectPath &path) {
-  asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "DeactivateConnection", QVariant::fromValue(path));
+std::optional<QDBusPendingCall> WifiManager::deactivateConnection(const QDBusObjectPath &path) {
+  qWarning() << "Deactivating Connection" << QVariant::fromValue(path);
+  return asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "DeactivateConnection", QVariant::fromValue(path));
 }
 
 QVector<QDBusObjectPath> WifiManager::getActiveConnections() {
@@ -328,6 +329,7 @@ std::optional<QDBusPendingCall> WifiManager::activateWifiConnection(const QStrin
   const QDBusObjectPath &path = getConnectionPath(ssid);
   if (!path.path().isEmpty()) {
     setCurrentConnecting(ssid);
+    qWarning() << "Activating Wifi Connection";
     return asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "ActivateConnection", QVariant::fromValue(path), QVariant::fromValue(QDBusObjectPath(adapter)), QVariant::fromValue(QDBusObjectPath("/")));
   }
   return std::nullopt;
@@ -336,6 +338,7 @@ std::optional<QDBusPendingCall> WifiManager::activateWifiConnection(const QStrin
 void WifiManager::activateModemConnection(const QDBusObjectPath &path) {
   QString modem = getAdapter(NM_DEVICE_TYPE_MODEM);
   if (!path.path().isEmpty() && !modem.isEmpty()) {
+    qWarning() << "Activating Modem Connection";
     asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "ActivateConnection", QVariant::fromValue(path), QVariant::fromValue(QDBusObjectPath(modem)), QVariant::fromValue(QDBusObjectPath("/")));
   }
 }
@@ -392,8 +395,14 @@ void WifiManager::updateGsmSettings(bool roaming, QString apn, bool metered) {
 
     if (changes) {
       call(lteConnectionPath.path(), NM_DBUS_INTERFACE_SETTINGS_CONNECTION, "UpdateUnsaved", QVariant::fromValue(settings));  // update is temporary
-      deactivateConnection(lteConnectionPath);
-      activateModemConnection(lteConnectionPath);
+      auto pending_call = deactivateConnection(lteConnectionPath);
+
+      if (pending_call) {
+        QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(*pending_call);
+        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [=]() {
+          activateModemConnection(lteConnectionPath);
+        });
+      }
     }
   }
 }
