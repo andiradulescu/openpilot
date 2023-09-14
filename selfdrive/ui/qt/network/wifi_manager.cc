@@ -204,7 +204,6 @@ void WifiManager::deactivateConnectionBySsid(const QString &ssid) {
 }
 
 std::optional<QDBusPendingCall> WifiManager::deactivateConnection(const QDBusObjectPath &path) {
-  qWarning() << "Deactivating Connection" << QVariant::fromValue(path);
   return asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "DeactivateConnection", QVariant::fromValue(path));
 }
 
@@ -329,7 +328,6 @@ std::optional<QDBusPendingCall> WifiManager::activateWifiConnection(const QStrin
   const QDBusObjectPath &path = getConnectionPath(ssid);
   if (!path.path().isEmpty()) {
     setCurrentConnecting(ssid);
-    qWarning() << "Activating Wifi Connection";
     return asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "ActivateConnection", QVariant::fromValue(path), QVariant::fromValue(QDBusObjectPath(adapter)), QVariant::fromValue(QDBusObjectPath("/")));
   }
   return std::nullopt;
@@ -338,7 +336,6 @@ std::optional<QDBusPendingCall> WifiManager::activateWifiConnection(const QStrin
 void WifiManager::activateModemConnection(const QDBusObjectPath &path) {
   QString modem = getAdapter(NM_DEVICE_TYPE_MODEM);
   if (!path.path().isEmpty() && !modem.isEmpty()) {
-    qWarning() << "Activating Modem Connection";
     asyncCall(NM_DBUS_PATH, NM_DBUS_INTERFACE, "ActivateConnection", QVariant::fromValue(path), QVariant::fromValue(QDBusObjectPath(modem)), QVariant::fromValue(QDBusObjectPath("/")));
   }
 }
