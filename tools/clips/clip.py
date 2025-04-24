@@ -15,6 +15,7 @@ import time
 import argparse
 import subprocess
 import signal
+import tempfile
 from pathlib import Path
 from typing import Tuple, Optional
 
@@ -23,6 +24,8 @@ import ffmpeg
 # Define constants
 DEFAULT_BITRATE = "8M"
 DEFAULT_DURATION = 60  # seconds
+UI_WIDTH = 2160  # Default width for comma3
+UI_HEIGHT = 1080  # Default height for comma3
 
 def parse_segment_format(segment_str: str) -> Tuple[str, str, int, int]:
     """Parse segment string format: route_name/segment_num--hash/start:end"""
@@ -93,6 +96,7 @@ def create_clip(segment_str: str, title: Optional[str] = None, bitrate: str = DE
     ui_binary = find_executable("ui")
     if not ui_binary:
         print("Warning: UI binary not found. Will only run replay.")
+        return
     else:
         print(f"Found UI binary at {ui_binary}")
 
@@ -109,6 +113,7 @@ def create_clip(segment_str: str, title: Optional[str] = None, bitrate: str = DE
     # Variables for tracking subprocesses
     replay_process = None
     ui_process = None
+    ffmpeg_process = None
 
     try:
         # Start replay process
@@ -123,74 +128,71 @@ def create_clip(segment_str: str, title: Optional[str] = None, bitrate: str = DE
         # Give replay time to start
         time.sleep(3)
 
-        # Start UI process if found
-        if ui_binary:
-            # Set environment variables for UI
-            env = os.environ.copy()
-            env["REPLAY"] = "1"
+        # Set environment variables for UI to run in offscreen mode
+        env = os.environ.copy()
+        env["REPLAY"] = "1"
+        env["QT_QPA_PLATFORM"] = "offscreen"  # Run in offscreen mode
 
-            ui_cmd = [str(ui_binary)]
-            print(f"Starting UI with: {' '.join(ui_cmd)}")
+        # Create a temporary file for framebuffer (for communication)
+        framebuffer = tempfile.NamedTemporaryFile(delete=False, suffix='.raw')
+        framebuffer_path = framebuffer.name
+        framebuffer.close()  # Close but don't delete
 
-            ui_process = subprocess.Popen(
-                ui_cmd,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE
-            )
+        # Set environment variable for the framebuffer output
+        env["UI_FRAMEBUFFER"] = framebuffer_path
 
-            print(f"UI process started with PID {ui_process.pid}")
+        # Start UI in offscreen mode with framebuffer output
+        ui_cmd = [str(ui_binary)]
+        print(f"Starting UI in offscreen mode with: {' '.join(ui_cmd)}")
 
-            # Give UI time to initialize
-            time.sleep(5)
+        ui_process = subprocess.Popen(
+            ui_cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
+
+        print(f"UI process started with PID {ui_process.pid}")
+
+        # Give UI time to initialize
+        time.sleep(5)
 
         # Determine recording duration
         duration = end_time - start_time
 
-        # Prompt user to position window for recording
-        print("Please ensure the UI window is visible and positioned as desired.")
-        print("Press Enter to start recording the window for", duration, "seconds...")
-        input()
+        # Set up ffmpeg to read from the framebuffer
+        print(f"Setting up ffmpeg to record for {duration} seconds...")
 
-        print(f"Recording UI window for {duration} seconds...")
+        # Start ffmpeg to read from the framebuffer and encode to video
+        ffmpeg_cmd = [
+            "ffmpeg",
+            "-f", "rawvideo",
+            "-pix_fmt", "rgb24",
+            "-s", f"{UI_WIDTH}x{UI_HEIGHT}",
+            "-r", "30",  # Frame rate
+            "-i", framebuffer_path,  # Input from framebuffer
+            "-t", str(duration),
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-pix_fmt", "yuv420p",  # Compatible with most players
+            "-y",  # Overwrite output
+            str(output_path)
+        ]
 
-        if sys.platform == 'darwin':  # macOS
-            # Use ffmpeg with avfoundation to record a selected window
-            record_cmd = [
-                "ffmpeg",
-                "-f", "avfoundation",
-                "-capture_cursor", "1",  # Include cursor in recording
-                "-i", "1:none",  # Screen input, no audio
-                "-t", str(duration),
-                "-r", "30",
-                "-filter:v", "crop=iw:ih:0:0",  # User will need to select the window
-                "-preset", "ultrafast",
-                "-y",
-                str(output_path)
-            ]
+        print(f"Starting ffmpeg capture: {' '.join(ffmpeg_cmd)}")
 
-            print("When ffmpeg starts, please select the UI window.")
+        ffmpeg_process = subprocess.Popen(
+            ffmpeg_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE
+        )
 
-            subprocess.run(record_cmd, check=True)
-        else:  # Linux or other platforms
-            # Other platforms may have different ways to capture specific windows
-            print("Window-specific recording not implemented for this platform.")
-            print("Falling back to full screen recording.")
+        # Wait for the specified duration
+        print(f"Recording for {duration} seconds...")
+        time.sleep(duration)
 
-            record_cmd = [
-                "ffmpeg",
-                "-f", "x11grab",
-                "-i", ":0.0",
-                "-t", str(duration),
-                "-r", "30",
-                "-preset", "ultrafast",
-                "-y",
-                str(output_path)
-            ]
-
-            subprocess.run(record_cmd, check=True)
-
-        print(f"Recording complete. Stopping processes...")
+        # Clean up processes
+        print("Recording complete. Stopping processes...")
 
         # Add title metadata if requested
         if title:
@@ -219,7 +221,7 @@ def create_clip(segment_str: str, title: Optional[str] = None, bitrate: str = DE
         print(f"Error creating clip: {e}")
     finally:
         # Clean up processes
-        for process, name in [(ui_process, "UI"), (replay_process, "Replay")]:
+        for process, name in [(ffmpeg_process, "FFmpeg"), (ui_process, "UI"), (replay_process, "Replay")]:
             if process and process.poll() is None:
                 print(f"Terminating {name} process...")
                 process.send_signal(signal.SIGINT)
@@ -228,6 +230,13 @@ def create_clip(segment_str: str, title: Optional[str] = None, bitrate: str = DE
                 except subprocess.TimeoutExpired:
                     print(f"Force killing {name} process...")
                     process.kill()
+
+        # Clean up temporary file
+        try:
+            if 'framebuffer_path' in locals() and os.path.exists(framebuffer_path):
+                os.unlink(framebuffer_path)
+        except Exception as e:
+            print(f"Error cleaning up temporary file: {e}")
 
 def main():
     parser = argparse.ArgumentParser(description="Create video clips from openpilot drives")
