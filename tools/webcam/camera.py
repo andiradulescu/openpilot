@@ -10,7 +10,11 @@ class Camera:
     print(f"opening {cam_type_state} at {camera_id}")
 
     if platform.system() == "Darwin":
-      self.container = av.open(camera_id, format='avfoundation', container_options={"framerate": "30"})
+      try:
+        self.container = av.open(camera_id, format='avfoundation', container_options={"framerate": "30"})
+      except av.PermissionError as pe:
+          print (pe)
+          raise
     else:
       self.container = av.open(f"/dev/video{camera_id}")
 
@@ -32,7 +36,11 @@ class Camera:
             img = frame.to_rgb().to_ndarray()[:,:, ::-1] # convert to bgr24
             yuv = Camera.bgr2nv12(img)
             yield yuv.data.tobytes()
-        except av.BlockingIOError:
+        except av.BlockingIOError as be:
+            print (be)
             pass
+        except av.PermissionError as pe:
+            print (pe)
+            raise
     finally:
       self.container.close()
