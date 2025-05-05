@@ -10,7 +10,7 @@ class Camera:
     print(f"opening {cam_type_state} at {camera_id}")
 
     if platform.system() == "Darwin":
-      self.container = av.open(camera_id, format='avfoundation', container_options={"framerate": "30"})
+      self.container = av.open(camera_id, format='avfoundation', options={"framerate": "30", "pixel_format": "nv12"})
     else:
       self.container = av.open(f"/dev/video{camera_id}")
 
@@ -29,9 +29,12 @@ class Camera:
       while True:
         try:
           for frame in self.container.decode(self.video_stream):
-            img = frame.to_rgb().to_ndarray()[:,:, ::-1] # convert to bgr24
-            yuv = Camera.bgr2nv12(img)
-            yield yuv.data.tobytes()
+            # img = frame.to_rgb().to_ndarray()[:,:, ::-1] # convert to bgr24
+            # yuv = Camera.bgr2nv12(img)
+            # yield yuv.data.tobytes()
+            # nv12_frame = frame.reformat(format='nv12')
+            nv12_frame = frame
+            yield nv12_frame.to_ndarray().tobytes()
         except av.BlockingIOError:
             pass
     finally:
