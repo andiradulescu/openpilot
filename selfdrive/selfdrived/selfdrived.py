@@ -371,7 +371,7 @@ class SelfdriveD:
         self.distance_traveled = 0
       self.distance_traveled += abs(CS.vEgo) * DT_CTRL
 
-      if self.sm['modelV2'].frameDropPerc > 40:
+      if self.sm['modelV2'].frameDropPerc > 10:
         self.events.add(EventName.modeldLagging)
 
     # Decrement personality on distance button press

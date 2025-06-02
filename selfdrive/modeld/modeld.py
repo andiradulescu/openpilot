@@ -10,7 +10,10 @@ elif TICI:
   os.environ['QCOM'] = '1'
 # TODO: switch to Metal on macOS?
 elif platform.system() == "Darwin":
-  os.environ['METAL'] = '1'
+  # os.environ['METAL'] = '1'
+  os.environ['GPU'] = '1'
+  os.environ['INTEL'] = '1'
+  os.environ['IMAGE'] = '2'
 else:
   os.environ['GPU'] = '1'
 from tinygrad.tensor import Tensor
