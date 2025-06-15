@@ -130,7 +130,10 @@ class AugmentedRoadView(CameraView):
     # Update device camera if not already set
     sm = ui_state.sm
     if not self.device_camera and sm.seen['roadCameraState'] and sm.seen['deviceState']:
-      self.device_camera = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['roadCameraState'].sensor))]
+      device_type = str(sm['deviceState'].deviceType)
+      sensor_type = str(sm['roadCameraState'].sensor)
+      print(f"Camera config lookup: deviceType='{device_type}', sensor='{sensor_type}'")
+      self.device_camera = DEVICE_CAMERAS[(device_type, sensor_type)]
 
     # Check if live calibration data is available and valid
     if not (sm.updated["liveCalibration"] and sm.valid['liveCalibration']):
