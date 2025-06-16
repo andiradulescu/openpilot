@@ -29,6 +29,13 @@ except ImportError:
     print("Warning: opencv implementation not available")
     CV2_AVAILABLE = False
 
+try:
+    import camera_imageio
+    IMAGEIO_AVAILABLE = True
+except ImportError:
+    print("Warning: imageio implementation not available")
+    IMAGEIO_AVAILABLE = False
+
 class PerformanceMetrics:
     def __init__(self):
         self.frame_times = []
@@ -200,8 +207,8 @@ def main():
     parser.add_argument("--camera-id", type=int, default=0, help="Camera ID to use")
     parser.add_argument("--duration", type=float, default=30.0, help="Benchmark duration in seconds")
     parser.add_argument("--memory-test", action="store_true", help="Run memory leak test")
-    parser.add_argument("--implementations", nargs="+", choices=["av", "cv2", "both"],
-                       default=["both"], help="Which implementations to test")
+    parser.add_argument("--implementations", nargs="+", choices=["av", "cv2", "imageio", "all"],
+                       default=["all"], help="Which implementations to test")
 
     args = parser.parse_args()
 
@@ -214,7 +221,7 @@ def main():
     results = {}
 
     # Test pyav implementation
-    if ("av" in args.implementations or "both" in args.implementations) and AV_AVAILABLE:
+    if ("av" in args.implementations or "all" in args.implementations) and AV_AVAILABLE:
         try:
             results['pyav'] = benchmark_camera_implementation(
                 camera_av.Camera, args.camera_id, args.duration
@@ -230,7 +237,7 @@ def main():
             results['pyav'] = {}
 
     # Test opencv implementation
-    if ("cv2" in args.implementations or "both" in args.implementations) and CV2_AVAILABLE:
+    if ("cv2" in args.implementations or "all" in args.implementations) and CV2_AVAILABLE:
         try:
             results['opencv'] = benchmark_camera_implementation(
                 camera_cv2.Camera, args.camera_id, args.duration
@@ -244,6 +251,22 @@ def main():
         except Exception as e:
             print(f"OpenCV benchmark failed: {e}")
             results['opencv'] = {}
+
+    # Test imageio implementation
+    if ("imageio" in args.implementations or "all" in args.implementations) and IMAGEIO_AVAILABLE:
+        try:
+            results['imageio'] = benchmark_camera_implementation(
+                camera_imageio.Camera, args.camera_id, args.duration
+            )
+            print(format_benchmark_results(results['imageio'], "ImageIO"))
+
+            if args.memory_test:
+                memory_results = memory_usage_test(camera_imageio.Camera, args.camera_id)
+                print(f"ImageIO Memory Test: {memory_results['memory_growth_mb']:.1f}MB growth over 100 cycles")
+
+        except Exception as e:
+            print(f"ImageIO benchmark failed: {e}")
+            results['imageio'] = {}
 
     # Compare results
     if 'pyav' in results and 'opencv' in results and results['pyav'] and results['opencv']:

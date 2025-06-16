@@ -101,6 +101,7 @@ testing = [
 
 dev = [
   "av",
+  "imageio[ffmpeg]",
   "azure-identity",
   "azure-storage-blob",
   "dbus-next",
