@@ -11,7 +11,7 @@ class Camera:
     self.stream_type = stream_type
     self.cur_frame_id = 0
 
-    self.cap = cv.VideoCapture(camera_id)
+    self.cap = cv.VideoCapture(str(camera_id)) #cv.CAP_FFMPEG) #cv.CAP_AVFOUNDATION)
     if not self.cap.isOpened():
       raise AssertionError(f"Can't open video stream for camera {camera_id}")
 

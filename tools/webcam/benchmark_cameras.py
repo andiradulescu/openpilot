@@ -16,6 +16,13 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
+    import camera_ffmpeg
+    FFMPEG_AVAILABLE = True
+except ImportError:
+    print("Warning: ffmpeg implementation not available")
+    FFMPEG_AVAILABLE = False
+
+try:
     import camera_av
     AV_AVAILABLE = True
 except ImportError:
@@ -46,7 +53,7 @@ class PerformanceMetrics:
         self.process.cpu_percent()
         self.last_cpu_time = time.time()
 
-    def record_frame(self, frame_size: int):
+    def record_frame(self, frame_size: int, camera=None):
         current_time = time.time()
         self.frame_times.append(current_time)
         self.frame_count += 1
@@ -57,6 +64,16 @@ class PerformanceMetrics:
         # Record CPU usage every 0.1 seconds to get meaningful measurements
         if current_time - self.last_cpu_time >= 0.1:
             cpu_pct = self.process.cpu_percent()
+
+            # For FFmpeg camera, also include subprocess CPU usage
+            if camera and hasattr(camera, 'pipe') and camera.pipe:
+                try:
+                    subprocess_process = psutil.Process(camera.pipe.pid)
+                    subprocess_cpu = subprocess_process.cpu_percent()
+                    cpu_pct += subprocess_cpu
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass  # Subprocess might have ended or no access
+
             if cpu_pct >= 0:  # cpu_percent can return negative on first calls
                 self.cpu_usage.append(cpu_pct)
             self.last_cpu_time = current_time
@@ -101,6 +118,14 @@ def benchmark_camera_implementation(camera_class, camera_id: int, duration: floa
 
         metrics.start_monitoring()
 
+        # Initialize subprocess CPU monitoring for FFmpeg if applicable
+        if hasattr(camera, 'pipe') and camera.pipe:
+            try:
+                subprocess_process = psutil.Process(camera.pipe.pid)
+                subprocess_process.cpu_percent()  # Initialize
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
         # Capture frames for the specified duration
         start_time = time.time()
         for frame_data in camera.read_frames():
@@ -109,7 +134,7 @@ def benchmark_camera_implementation(camera_class, camera_id: int, duration: floa
             if current_time - start_time >= duration:
                 break
 
-            metrics.record_frame(len(frame_data))
+            metrics.record_frame(len(frame_data), camera)
 
             # Small delay to prevent overwhelming the system
             time.sleep(0.001)
@@ -200,7 +225,7 @@ def main():
     parser.add_argument("--camera-id", type=int, default=0, help="Camera ID to use")
     parser.add_argument("--duration", type=float, default=30.0, help="Benchmark duration in seconds")
     parser.add_argument("--memory-test", action="store_true", help="Run memory leak test")
-    parser.add_argument("--implementations", nargs="+", choices=["av", "cv2", "both"],
+    parser.add_argument("--implementations", nargs="+", choices=["av", "cv2", "both", "ffmpeg"],
                        default=["both"], help="Which implementations to test")
 
     args = parser.parse_args()
@@ -212,6 +237,22 @@ def main():
     print(f"System: {psutil.cpu_count()} CPUs, {psutil.virtual_memory().total / 1024**3:.1f}GB RAM")
 
     results = {}
+
+    # Test ffmpeg implementation
+    if ("ffmpeg" in args.implementations) and FFMPEG_AVAILABLE:
+        try:
+            results['camera_ffmpeg'] = benchmark_camera_implementation(
+                camera_ffmpeg.Camera, args.camera_id, args.duration
+            )
+            print(format_benchmark_results(results['camera_ffmpeg'], "ffmpeg"))
+
+            if args.memory_test:
+                memory_results = memory_usage_test(camera_ffmpeg.Camera, args.camera_id)
+                print(f"ffmpeg Memory Test: {memory_results['memory_growth_mb']:.1f}MB growth over 100 cycles")
+
+        except Exception as e:
+            print(f"ffmpeg benchmark failed: {e}")
+            results['camera_ffmpeg'] = {}
 
     # Test pyav implementation
     if ("av" in args.implementations or "both" in args.implementations) and AV_AVAILABLE:
