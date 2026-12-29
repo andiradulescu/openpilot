@@ -19,6 +19,25 @@ from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurv
 
 class TestLatControl(OpenpilotTestCase):
 
+  @parameterized.expand([(-1,), (1,)])
+  def test_mqb_pid_saturation(self, sign):
+    car_name = VOLKSWAGEN.SKODA_KODIAQ_MK1
+    CarInterface = interfaces[car_name]
+    CP = CarInterface.get_non_essential_params(car_name)
+    controller = LatControlPID(CP.as_reader(), CarInterface(CP), DT_CTRL)
+    VM = VehicleModel(CP)
+    CS = car.CarState.new_message(vEgo=20.)
+    params = log.VehicleParameters.new_message()
+
+    # At zero desired curvature the Kodiaq's proportional gain is 0.6 per degree.
+    for angle, torque, saturated in ((1.75, 315, False), (2., 350, True)):
+      CS.steeringAngleDeg = -sign * angle
+      for _ in range(100):
+        output, _, lac_log = controller.update(True, CS, VM, params, False, 0, False, 0.2)
+      assert round(output * 300) == sign * torque
+      assert lac_log.i == 0
+      assert lac_log.saturated == saturated
+
   @parameterized.expand([(HONDA.HONDA_CIVIC, LatControlPID), (TOYOTA.TOYOTA_RAV4, LatControlTorque),
                          (NISSAN.NISSAN_LEAF, LatControlAngle), (GM.CHEVROLET_BOLT_EUV, LatControlTorque),
                          (VOLKSWAGEN.VOLKSWAGEN_ID4_MK2, LatControlCurvature)])

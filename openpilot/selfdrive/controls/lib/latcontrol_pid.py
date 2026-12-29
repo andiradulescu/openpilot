@@ -13,7 +13,9 @@ class LatControlPID(LatControl):
     self.pid = PIDController((CP.lateralTuning.pid.kpBP, CP.lateralTuning.pid.kpV),
                              (CP.lateralTuning.pid.kiBP, CP.lateralTuning.pid.kiV),
                              pos_limit=self.steer_max, neg_limit=-self.steer_max)
-    self.mqb = bool(CP.safetyConfigs and CP.safetyConfigs[-1].safetyModel == CarParams.SafetyModel.volkswagen)
+    self.output_limit = self.steer_max
+    if CP.safetyConfigs and CP.safetyConfigs[-1].safetyModel == CarParams.SafetyModel.volkswagen:
+      self.output_limit = VWParams.MQB_TORQUE_LIMIT / VWParams.STEER_MAX
     self.ff_factor = CP.lateralTuning.pid.kf
     self.get_steer_feedforward = CI.get_steer_feedforward_function()
 
@@ -42,17 +44,16 @@ class LatControlPID(LatControl):
                                 speed=CS.vEgo,
                                 freeze_integrator=freeze_integrator)
 
-      if self.mqb and abs(output_torque) >= self.steer_max:
+      if self.output_limit > self.steer_max and abs(output_torque) >= self.steer_max:
         # Keep anti-windup at the stock limit and extend only the output.
         demand = self.pid.p + self.pid.i + self.pid.d + self.pid.f
-        limit = VWParams.MQB_TORQUE_LIMIT / VWParams.STEER_MAX
-        output_torque = min(max(demand, -limit), limit)
+        output_torque = min(max(demand, -self.output_limit), self.output_limit)
 
       pid_log.active = True
       pid_log.p = float(self.pid.p)
       pid_log.i = float(self.pid.i)
       pid_log.f = float(self.pid.f)
       pid_log.output = float(output_torque)
-      pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
+      pid_log.saturated = bool(self._check_saturation(self.output_limit - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
 
     return output_torque, angle_steers_des, pid_log
