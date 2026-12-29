@@ -44,7 +44,7 @@ class LatControlPID(LatControl):
                                 speed=CS.vEgo,
                                 freeze_integrator=freeze_integrator)
 
-      if self.output_limit > self.steer_max and abs(output_torque) >= self.steer_max:
+      if self.output_limit > self.steer_max and not freeze_integrator and abs(output_torque) >= self.steer_max:
         # Keep anti-windup at the stock limit and extend only the output.
         demand = self.pid.p + self.pid.i + self.pid.d + self.pid.f
         output_torque = min(max(demand, -self.output_limit), self.output_limit)

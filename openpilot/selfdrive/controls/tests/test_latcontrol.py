@@ -38,6 +38,24 @@ class TestLatControl(OpenpilotTestCase):
       assert lac_log.i == 0
       assert lac_log.saturated == saturated
 
+  @parameterized.expand([(-1, 4.95, False, False), (1, 4.95, False, False),
+                         (-1, 20., True, False), (1, 20., True, False),
+                         (-1, 20., False, True), (1, 20., False, True)])
+  def test_mqb_pid_extension_disabled(self, sign, v_ego, pressed, safety_limited):
+    car_name = VOLKSWAGEN.SKODA_KODIAQ_MK1
+    CarInterface = interfaces[car_name]
+    CP = CarInterface.get_non_essential_params(car_name)
+    controller = LatControlPID(CP.as_reader(), CarInterface(CP), DT_CTRL)
+    VM = VehicleModel(CP)
+    CS = car.CarState.new_message(vEgo=v_ego, steeringPressed=pressed)
+    params = log.VehicleParameters.new_message()
+
+    CS.steeringAngleDeg = -sign * 2.0
+    for _ in range(20):
+      output, _, lac_log = controller.update(True, CS, VM, params, safety_limited, 0, False, 0.2)
+    assert round(output * 300) == sign * 300
+    assert not lac_log.saturated
+
   @parameterized.expand([(HONDA.HONDA_CIVIC, LatControlPID), (TOYOTA.TOYOTA_RAV4, LatControlTorque),
                          (NISSAN.NISSAN_LEAF, LatControlAngle), (GM.CHEVROLET_BOLT_EUV, LatControlTorque),
                          (VOLKSWAGEN.VOLKSWAGEN_ID4_MK2, LatControlCurvature)])
