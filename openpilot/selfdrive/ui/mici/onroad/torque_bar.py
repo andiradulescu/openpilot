@@ -6,6 +6,8 @@ from collections import OrderedDict
 import numpy as np
 import raylib_nb as rl
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY
+from opendbc.car.structs import CarParams
+from opendbc.car.volkswagen.values import CarControllerParams as VWParams
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH, blend_colors
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
@@ -181,6 +183,10 @@ class TorqueBar(Widget):
       torque = (lateral_acceleration + accel_diff) / max_lateral_acceleration if car_control.latActive else 0.0
     else:
       torque = -ui_state.sm['carOutput'].actuatorsOutput.torque
+      cp = ui_state.CP
+      if cp and cp.safetyConfigs and cp.safetyConfigs[-1].safetyModel == CarParams.SafetyModel.volkswagen:
+        # MQB actuator feedback uses the stock scale even above 300 cNm.
+        torque *= VWParams.STEER_MAX / VWParams.MQB_TORQUE_LIMIT
     self._torque_filter.update(float(np.clip(np.nan_to_num(torque), -1, 1)))
 
   def _render(self, rect: rl.Rectangle) -> None:
