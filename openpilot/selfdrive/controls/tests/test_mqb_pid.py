@@ -22,10 +22,10 @@ class TestMqbPID(unittest.TestCase):
     for speed in (self.cp.minSteerSpeed + 0.01, 4.95, 5., 20., 35.):
       self.cs.vEgo = speed
       controller = LatControlPID(self.cp, self.ci, DT_CTRL)
-      for torque in range(-400, 401):
+      for torque in range(-450, 451):
         self.cs.steeringAngleDeg = -torque / (300 * kp)
         output, _, state = controller.update(True, self.cs, self.vm, self.params, True, 0, False, 0.2)
-        self.assertEqual(round(output * 300), max(-350, min(350, torque)))
+        self.assertEqual(round(output * 300), max(-450, min(450, torque)))
         self.assertEqual(state.i, 0)
 
   def test_inactive(self):
@@ -54,7 +54,7 @@ class TestMqbPID(unittest.TestCase):
   def test_actuator_feedback(self):
     for sign in (-1, 1):
       for speed in (4.95, 5., 20.):
-        for magnitude in (315, 350):
+        for magnitude in (315, 350, 450):
           with self.subTest(sign=sign, speed=speed, magnitude=magnitude):
             self.check_feedback(speed, sign * magnitude)
 
@@ -78,4 +78,4 @@ class TestMqbPID(unittest.TestCase):
       self.assertEqual(round(output * 300), torque)
       self.assertEqual(state.i, 0)
     self.assertEqual(applied.torqueOutputCan, torque)
-    self.assertEqual(state.saturated, abs(torque) == 350 and speed > controller.sat_check_min_speed)
+    self.assertEqual(state.saturated, abs(torque) == 450 and speed > controller.sat_check_min_speed)
